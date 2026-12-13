@@ -12,6 +12,29 @@ void requireText(const std::string& text) {
     if (text.find_first_not_of(" \t\r\n") == std::string::npos)
         throw std::invalid_argument("Text must not be blank.");
 }
+// Slot must look like YYYY-MM-DD HH:MM and be a real date and time.
+void requireSlot(const std::string& slot) {
+    const std::string pattern = "dddd-dd-dd dd:dd";   // d means digit
+    bool ok = slot.length() == pattern.length();
+    for (std::size_t i = 0; ok && i < pattern.length(); i++) {
+        if (pattern[i] == 'd') ok = slot[i] >= '0' && slot[i] <= '9';
+        else ok = slot[i] == pattern[i];
+    }
+    if (ok) {
+        int year = std::stoi(slot.substr(0, 4));
+        int month = std::stoi(slot.substr(5, 2));
+        int day = std::stoi(slot.substr(8, 2));
+        int hour = std::stoi(slot.substr(11, 2));
+        int minute = std::stoi(slot.substr(14, 2));
+        int days[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+        if (year % 400 == 0 || (year % 4 == 0 && year % 100 != 0))
+            days[1] = 29;   // leap year
+        ok = month >= 1 && month <= 12 && day >= 1 &&
+             day <= days[month - 1] && hour <= 23 && minute <= 59;
+    }
+    if (!ok)
+        throw std::invalid_argument("Use a valid slot: YYYY-MM-DD HH:MM");
+}
 }
 
 Person::Person(int id, const std::string& name) : id(id) {
@@ -78,14 +101,24 @@ Appointment::Appointment(int id, int patientId, int doctorId,
     : appointmentId(id), patientId(patientId), doctorId(doctorId),
       slot(slot), cancelled(false) {
     requireId(id); requireId(patientId); requireId(doctorId);
-    requireText(slot);
+    requireSlot(slot);
 }
 int Appointment::getId() const { return appointmentId; }
 int Appointment::getPatientId() const { return patientId; }
 int Appointment::getDoctorId() const { return doctorId; }
 const std::string& Appointment::getSlot() const { return slot; }
 bool Appointment::isCancelled() const { return cancelled; }
-void Appointment::cancel() { cancelled = true; }
+void Appointment::cancel() {
+    if (cancelled)
+        throw std::invalid_argument("Appointment already cancelled.");
+    cancelled = true;
+}
+void Appointment::reschedule(const std::string& newSlot) {
+    if (cancelled)
+        throw std::invalid_argument("Cannot reschedule a cancelled appointment.");
+    requireSlot(newSlot);
+    slot = newSlot;
+}
 void Appointment::display(std::ostream& out) const {
     out << "Appointment " << appointmentId << " | Patient " << patientId
         << " | Doctor " << doctorId << " | " << slot
@@ -153,16 +186,41 @@ void HospitalSystem::bookAppointment(const Appointment& appointment) {
     for (const auto& item : appointments) {
         if (item.getId() == appointment.getId())
             throw std::invalid_argument("Duplicate appointment ID.");
-        if (!item.isCancelled() && item.getSlot() == appointment.getSlot() &&
-            (item.getDoctorId() == appointment.getDoctorId() ||
-             item.getPatientId() == appointment.getPatientId()))
-            throw std::invalid_argument("Doctor or patient already booked.");
     }
+    if (isSlotTaken(appointment.getPatientId(), appointment.getDoctorId(),
+                    appointment.getSlot(), appointment.getId()))
+        throw std::invalid_argument("Doctor or patient already booked.");
     appointments.push_back(appointment);
 }
 void HospitalSystem::cancelAppointment(int id) {
     for (auto& item : appointments)
         if (item.getId() == id) { item.cancel(); return; }
+    throw std::invalid_argument("Appointment ID not found.");
+}
+bool HospitalSystem::isSlotTaken(int patientId, int doctorId,
+    const std::string& slot, int skipId) const {
+    for (const auto& item : appointments) {
+        if (item.getId() != skipId && !item.isCancelled() &&
+            item.getSlot() == slot &&
+            (item.getDoctorId() == doctorId ||
+             item.getPatientId() == patientId))
+            return true;
+    }
+    return false;
+}
+void HospitalSystem::rescheduleAppointment(int id,
+    const std::string& newSlot) {
+    for (auto& item : appointments) {
+        if (item.getId() == id) {
+            if (!getDoctor(item.getDoctorId()).isAvailable())
+                throw std::invalid_argument("Doctor unavailable.");
+            if (isSlotTaken(item.getPatientId(), item.getDoctorId(),
+                            newSlot, id))
+                throw std::invalid_argument("Doctor or patient already booked.");
+            item.reschedule(newSlot);
+            return;
+        }
+    }
     throw std::invalid_argument("Appointment ID not found.");
 }
 void HospitalSystem::addBill(const Bill& bill) {
