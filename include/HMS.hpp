@@ -112,6 +112,9 @@ public:
     void bookAppointment(const Appointment& appointment);
     void cancelAppointment(int id);
     void rescheduleAppointment(int id, const std::string& newSlot);
+    const std::vector<Appointment>& getAppointments() const {
+        return appointments;
+    }
     void addBill(const Bill& bill);
     void payBill(int id);
     void displayAll(std::ostream& out) const;
