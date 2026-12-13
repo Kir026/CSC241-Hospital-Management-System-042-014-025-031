@@ -27,16 +27,28 @@ int main() {
     rejects([] { Patient p(3, "Test", -1); });
     rejects([] { Patient p(3, "Test", 131); });
     Patient youngest(4, "Baby", 0), oldest(5, "Boundary", 130);
-    rejects([&] { h.bookAppointment(Appointment(1, 999, 101, "S1")); });
-    rejects([&] { h.bookAppointment(Appointment(1, 1, 999, "S1")); });
-    rejects([&] { h.bookAppointment(Appointment(1, 1, 103, "S1")); });
-    h.bookAppointment(Appointment(1, 1, 101, "S1"));
-    rejects([&] { h.bookAppointment(Appointment(2, 2, 101, "S1")); });
-    rejects([&] { h.bookAppointment(Appointment(2, 1, 102, "S1")); });
-    rejects([&] { h.bookAppointment(Appointment(1, 2, 102, "S2")); });
+    rejects([&] { h.bookAppointment(Appointment(1, 999, 101, "2026-12-20 10:00")); });
+    rejects([&] { h.bookAppointment(Appointment(1, 1, 999, "2026-12-20 10:00")); });
+    rejects([&] { h.bookAppointment(Appointment(1, 1, 103, "2026-12-20 10:00")); });
+    h.bookAppointment(Appointment(1, 1, 101, "2026-12-20 10:00"));
+    rejects([&] { h.bookAppointment(Appointment(2, 2, 101, "2026-12-20 10:00")); });
+    rejects([&] { h.bookAppointment(Appointment(2, 1, 102, "2026-12-20 10:00")); });
+    rejects([&] { h.bookAppointment(Appointment(1, 2, 102, "2026-12-20 11:00")); });
     h.cancelAppointment(1);
-    h.bookAppointment(Appointment(2, 1, 101, "S1"));
+    h.bookAppointment(Appointment(2, 1, 101, "2026-12-20 10:00"));
     rejects([&] { h.cancelAppointment(999); });
+    rejects([&] { h.cancelAppointment(1); });   // already cancelled
+    rejects([] { Appointment a(9, 1, 101, "2026-12-20 10:0"); });
+    rejects([] { Appointment a(9, 1, 101, "2026-02-29 10:00"); });
+    rejects([] { Appointment a(9, 1, 101, "2026-12-20 24:00"); });
+    h.bookAppointment(Appointment(3, 2, 101, "2026-12-20 11:00"));
+    rejects([&] { h.rescheduleAppointment(3, "2026-12-20 10:00"); });
+    rejects([&] { h.rescheduleAppointment(1, "2026-12-21 10:00"); });
+    rejects([&] { h.rescheduleAppointment(999, "2026-12-21 10:00"); });
+    rejects([&] { h.rescheduleAppointment(3, "tomorrow"); });
+    h.rescheduleAppointment(3, "2026-12-20 11:00");   // same slot is fine
+    h.rescheduleAppointment(3, "2026-12-21 09:00");
+    h.bookAppointment(Appointment(4, 2, 101, "2026-12-20 11:00"));   // old slot free
     h.addMedicalRecord(1, MedicalRecord(1, 101, "Example", "Example"));
     rejects([&] { h.addMedicalRecord(1, MedicalRecord(1, 101, "X", "Y")); });
     rejects([&] { h.addMedicalRecord(1, MedicalRecord(2, 999, "X", "Y")); });
