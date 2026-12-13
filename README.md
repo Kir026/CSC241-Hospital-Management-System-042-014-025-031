@@ -44,7 +44,8 @@ Bill and HospitalSystem. Patient and Doctor inherit Person; display() is virtual
 Patient owns its records by value. HospitalSystem owns its entity collections.
 Appointment, Bill and MedicalRecord use IDs for associations.
 
-design contains editable Graphviz UML sources and rendered diagrams. The two
+The .dot files in the root folder are editable Graphviz UML sources, and the
+.png files are the rendered diagrams. The two
 views describe one class model. `+` is public, `-` is private, an empty triangle
 is inheritance, a filled diamond is composition, and plain lines are associations.
 ID accessors are omitted in the second view for space; HMS.hpp has all signatures.
@@ -52,9 +53,11 @@ ID accessors are omitted in the second view for space; HMS.hpp has all signature
 ## Current limits and next steps
 
 - All source classes and methods shown in HMS.hpp are implemented for this prototype.
-- Appointment conflicts compare exact, non-empty slot strings. Calendar validation,
-  consistent date formatting and duration overlap handling remain to be implemented.
-- Add interactive registration/search/update menus and appointment rescheduling.
+- Appointment slots must be real dates and times written as YYYY-MM-DD HH:MM.
+- Appointments can be booked, cancelled and rescheduled. A doctor or patient
+  cannot have two active appointments in the same slot.
+- Past dates are still accepted, and duration overlap handling remains to be implemented.
+- Add interactive registration/search/update menus.
 - Add service descriptions, currency-safe billing, payment history and stronger validation.
 - Add structured save/load, loading-error checks and ID generation.
 - Do not retain references returned by getters across additions to the same vector.
@@ -63,8 +66,6 @@ ID accessors are omitted in the second view for space; HMS.hpp has all signature
 
 ## Team repository
 
-Repository URL: TO BE ADDED BY THE TEAM.
+Repository URL: https://github.com/Kir026/CSC241-Hospital-Management-System-042-014-025-031
 
-Create the team GitHub repository and upload source, README, diagrams and manuals.
-Each member should commit their own work as development continues. The supplied
-folder does not claim an existing repository, contribution history or instructor approval.
+Each member should commit their own work as development continues.
