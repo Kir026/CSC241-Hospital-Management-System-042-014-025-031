@@ -74,6 +74,7 @@ public:
     const std::string& getSlot() const;
     bool isCancelled() const;
     void cancel();
+    void reschedule(const std::string& newSlot);
     void display(std::ostream& out) const;
 };
 
@@ -100,6 +101,8 @@ private:
     std::vector<Appointment> appointments;
     std::vector<Bill> bills;
     Patient& findPatient(int id);
+    bool isSlotTaken(int patientId, int doctorId,
+                     const std::string& slot, int skipId) const;
 public:
     void addPatient(const Patient& patient);
     void addDoctor(const Doctor& doctor);
@@ -108,6 +111,7 @@ public:
     void addMedicalRecord(int patientId, const MedicalRecord& record);
     void bookAppointment(const Appointment& appointment);
     void cancelAppointment(int id);
+    void rescheduleAppointment(int id, const std::string& newSlot);
     void addBill(const Bill& bill);
     void payBill(int id);
     void displayAll(std::ostream& out) const;
