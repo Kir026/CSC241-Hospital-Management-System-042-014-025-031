@@ -1,0 +1,2 @@
+1,Aaryan Azan,21,Male,printfunii@gmail.com,0300123456,hostel city 13
+2,Affan T,21,Male,testtest@test.com,0312400512,hostel city 67
