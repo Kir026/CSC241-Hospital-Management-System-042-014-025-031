@@ -23,7 +23,7 @@ C:\msys64\ucrt64\bin\g++.exe -std=c++17 -Wall -Wextra -pedantic -Iinclude -IC:\m
 .\hms.exe
 ```
 
-`hms.exe` loads `hms_data.txt` and opens the Raylib dashboard. Use `.\hms.exe --demo` for fictional in-memory data, or `.\hms.exe --console` for the original terminal interface.
+`hms.exe` loads `hms_data.txt` and opens the Raylib dashboard. Use ` .\hms.exe --demo` for fictional in-memory data, or ` .\hms.exe --console` for the original terminal interface.
 
 
 ## Run on Linux or macOS

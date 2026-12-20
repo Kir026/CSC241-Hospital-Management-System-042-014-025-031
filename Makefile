@@ -3,7 +3,7 @@ CXXFLAGS ?= -std=c++17 -Wall -Wextra -pedantic
 CPPFLAGS += -Iinclude
 
 .PHONY: all test clean
-all: hms.exe
+all: build/hms
 
 build:
 	mkdir -p build
@@ -22,6 +22,7 @@ build/test_level3: tests/test_level3.cpp src/HMS.cpp src/Storage.cpp include/HMS
 
 build/menu_demo: tests/menu_demo.cpp src/HMS.cpp src/AppointmentMenu.cpp include/HMS.hpp include/AppointmentMenu.hpp | build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(filter %.cpp,$^) -o $@
+
 
 test: build/hms build/test_hms build/test_level3
 	cd build && ./test_hms && ./test_level3
