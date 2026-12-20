@@ -52,18 +52,17 @@ ID accessors are omitted in the second view for space; HMS.hpp has all signature
 
 ## Current limits and next steps
 
-- All source classes and methods shown in HMS.hpp are implemented for this prototype.
-- Appointment slots must be real dates and times written as YYYY-MM-DD HH:MM.
-- Appointments can be booked, cancelled and rescheduled. A doctor or patient
-  cannot have two active appointments in the same slot.
-- Past dates are still accepted, and duration overlap handling remains to be implemented.
-- Add interactive registration/search/update menus.
-- Add service descriptions, currency-safe billing, payment history and stronger validation.
-- Add structured save/load, loading-error checks and ID generation.
-- Do not retain references returned by getters across additions to the same vector.
-- The Person virtual destructor and standard containers handle object cleanup.
-- The alternative console application and treatment of the SFML rubric need instructor agreement.
-
+- All classes and methods listed in `HMS.hpp` are implemented in the prototype.
+- Appointment slots use actual dates and times in the format `YYYY-MM-DD HH:MM`.
+- Appointments can be booked, cancelled, and rescheduled.
+- Doctors and patients cannot have two active appointments at the same time slot.
+- Past dates are currently allowed, and appointment duration overlap checks still need to be added.
+- Add interactive menus for registration, searching, and updating records.
+- Add service descriptions, accurate billing, payment history, and better input validation.
+- Implement structured data saving and loading, error handling, and automatic ID generation.
+- Avoid storing references returned by getters when adding new items to the same vector, as they may become invalid.
+- The virtual destructor in `Person` and standard containers handle memory cleanup.
+- The alternative console application and SFML requirements need to be discussed and approved by the instructor.
 ## Team repository
 
 Repository URL: https://github.com/Kir026/CSC241-Hospital-Management-System-042-014-025-031
