@@ -1,5 +1,8 @@
 #include "HMS.hpp"
 #include <cmath>
+#include <ctime>
+#include <limits>
+#include <sstream>
 #include <fstream>
 #include <iomanip>
 #include <stdexcept>
@@ -11,6 +14,8 @@ void requireId(int id) {
 void requireText(const std::string& text) {
     if (text.find_first_not_of(" \t\r\n") == std::string::npos)
         throw std::invalid_argument("Text must not be blank.");
+    if (text.find_first_of("\r\n") != std::string::npos)
+        throw std::invalid_argument("Enter text on one line.");
 }
 // Slot must look like YYYY-MM-DD HH:MM and be a real date and time.
 void requireSlot(const std::string& slot) {
@@ -29,7 +34,7 @@ void requireSlot(const std::string& slot) {
         int days[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
         if (year % 400 == 0 || (year % 4 == 0 && year % 100 != 0))
             days[1] = 29;   // leap year
-        ok = month >= 1 && month <= 12 && day >= 1 &&
+        ok = year >= 1 && month >= 1 && month <= 12 && day >= 1 &&
              day <= days[month - 1] && hour <= 23 && minute <= 59;
     }
     if (!ok)
@@ -85,8 +90,12 @@ void Patient::displayRecords(std::ostream& out) const {
 
 Doctor::Doctor(int id, const std::string& name,
     const std::string& specialization)
-    : Person(id, name), specialization(specialization), available(true) {
-    requireText(specialization);
+    : Person(id, name), available(true) {
+    setSpecialization(specialization);
+}
+void Doctor::setSpecialization(const std::string& value) {
+    requireText(value);
+    specialization = value;
 }
 bool Doctor::isAvailable() const { return available; }
 void Doctor::setAvailable(bool value) { available = value; }
@@ -102,6 +111,8 @@ Appointment::Appointment(int id, int patientId, int doctorId,
       slot(slot), cancelled(false) {
     requireId(id); requireId(patientId); requireId(doctorId);
     requireSlot(slot);
+    if (slot.substr(11) > "23:30")
+        throw std::invalid_argument("A 30-minute appointment must end by midnight.");
 }
 int Appointment::getId() const { return appointmentId; }
 int Appointment::getPatientId() const { return patientId; }
@@ -116,8 +127,8 @@ void Appointment::cancel() {
 void Appointment::reschedule(const std::string& newSlot) {
     if (cancelled)
         throw std::invalid_argument("Cannot reschedule a cancelled appointment.");
-    requireSlot(newSlot);
-    slot = newSlot;
+    Appointment checked(appointmentId, patientId, doctorId, newSlot);
+    slot = checked.getSlot();
 }
 void Appointment::display(std::ostream& out) const {
     out << "Appointment " << appointmentId << " | Patient " << patientId
@@ -125,27 +136,104 @@ void Appointment::display(std::ostream& out) const {
         << " | " << (cancelled ? "Cancelled" : "Booked") << '\n';
 }
 
+namespace {
+constexpr std::int64_t maxCharge = 100000000000LL; // PKR 1 billion per charge
+
+std::int64_t toCents(double amount) {
+    if (!std::isfinite(amount) || amount < 0 || amount > maxCharge / 100.0)
+        throw std::invalid_argument("Charge is outside the supported range.");
+    return std::llround(amount * 100);
+}
+
+std::string localTimestamp(const char* format) {
+    std::time_t now = std::time(nullptr);
+    const std::tm* local = std::localtime(&now);
+    if (!local) throw std::runtime_error("Cannot read the local time.");
+    std::ostringstream out;
+    out << std::put_time(local, format);
+    return out.str();
+}
+
+std::string moneyText(std::int64_t cents) {
+    std::ostringstream out;
+    out << cents / 100 << '.' << std::setw(2) << std::setfill('0') << cents % 100;
+    return out.str();
+}
+
+int slotMinute(const std::string& slot) {
+    return std::stoi(slot.substr(11, 2)) * 60 + std::stoi(slot.substr(14, 2));
+}
+
+// New appointments are 30 minutes. Adjacent slots do not overlap.
+bool overlaps(const std::string& first, const std::string& second) {
+    int difference = (first.compare(0, 10, second, 0, 10) == 0) ?
+        slotMinute(first) - slotMinute(second) : 1440;
+    return difference > -30 && difference < 30;
+}
+
+template<typename T>
+int nextId(const std::vector<T>& items) {
+    int highest = 0;
+    for (const auto& item : items)
+        if (item.getId() > highest) highest = item.getId();
+    if (highest == std::numeric_limits<int>::max())
+        throw std::runtime_error("No more IDs are available.");
+    return highest + 1;
+}
+}
+
+bool isFutureSlot(const std::string& slot) {
+    requireSlot(slot);
+    return slot > localTimestamp("%Y-%m-%d %H:%M");
+}
+
+std::int64_t parseMoney(const std::string& text) {
+    std::size_t dot = text.find('.');
+    std::string whole = text.substr(0, dot);
+    std::string fraction = dot == std::string::npos ? "" : text.substr(dot + 1);
+    if (whole.empty() || whole.size() > 10 ||
+        whole.find_first_not_of("0123456789") != std::string::npos ||
+        (dot != std::string::npos && fraction.empty()) || fraction.size() > 2 ||
+        fraction.find_first_not_of("0123456789") != std::string::npos)
+        throw std::invalid_argument("Enter a nonnegative amount, e.g. 1500.50.");
+    while (fraction.size() < 2) fraction += '0';
+    std::int64_t cents = std::stoll(whole) * 100 + std::stoi(fraction);
+    if (cents > maxCharge) throw std::invalid_argument("Charge exceeds PKR 1 billion.");
+    return cents;
+}
+
+Bill::Bill(int id, int patientId, std::int64_t fee, std::int64_t charges,
+           const std::string& description)
+    : billId(id), patientId(patientId), consultationCents(fee),
+      serviceCents(charges), service(description) {
+    requireId(id); requireId(patientId); requireText(description);
+    if (fee < 0 || charges < 0 || fee > maxCharge || charges > maxCharge)
+        throw std::invalid_argument("Charge is outside the supported range.");
+}
 Bill::Bill(int id, int patientId, double fee, double charges)
-    : billId(id), patientId(patientId), consultationFee(fee),
-      serviceCharges(charges), paid(false) {
-    requireId(id); requireId(patientId);
-    if (!std::isfinite(fee) || !std::isfinite(charges) ||
-        fee < 0 || charges < 0 || !std::isfinite(fee + charges))
-        throw std::invalid_argument("Charges must be finite and non-negative.");
+    : Bill(id, patientId, toCents(fee), toCents(charges), "Consultation and services") {}
+Bill Bill::fromCents(int id, int patientId, std::int64_t fee,
+                     std::int64_t charges, const std::string& description) {
+    return Bill(id, patientId, fee, charges, description);
 }
 int Bill::getId() const { return billId; }
 int Bill::getPatientId() const { return patientId; }
-double Bill::calculateTotal() const {
-    return consultationFee + serviceCharges;
+double Bill::calculateTotal() const { return totalCents() / 100.0; }
+void Bill::markPaid() { markPaid(localTimestamp("%Y-%m-%d")); }
+void Bill::markPaid(const std::string& date) {
+    if (!paidOn.empty()) throw std::invalid_argument("Bill is already paid.");
+    if (date.size() != 10) throw std::invalid_argument("Invalid payment date.");
+    requireSlot(date + " 00:00");
+    paidOn = date;
 }
-void Bill::markPaid() { paid = true; }
 void Bill::display(std::ostream& out) const {
-    out << std::fixed << std::setprecision(2)
-        << "Bill " << billId << " | Patient " << patientId
-        << " | PKR " << calculateTotal()
-        << " | " << (paid ? "Paid" : "Unpaid") << '\n';
+    out << "Bill " << billId << " | Patient " << patientId
+        << " | PKR " << moneyText(totalCents())
+        << " | " << (paidOn.empty() ? "Unpaid" : "Paid")
+        << " | " << service;
+    if (!paidOn.empty()) out << " | Paid on " << paidOn;
+    out << '\n';
 }
-
 void HospitalSystem::addPatient(const Patient& patient) {
     for (const auto& item : patients)
         if (item.getId() == patient.getId())
@@ -173,6 +261,37 @@ const Doctor& HospitalSystem::getDoctor(int id) const {
         if (doctor.getId() == id) return doctor;
     throw std::invalid_argument("Doctor ID not found.");
 }
+void HospitalSystem::updatePatient(int id, const std::string& name, int age) {
+    Patient checked(id, name, age);
+    Patient& patient = findPatient(id);
+    patient.setName(checked.getName());
+    patient.setAge(checked.getAge());
+}
+void HospitalSystem::updateDoctor(int id, const std::string& name,
+                                  const std::string& specialization) {
+    Doctor checked(id, name, specialization);
+    for (auto& doctor : doctors) {
+        if (doctor.getId() == id) {
+            doctor.setName(checked.getName());
+            doctor.setSpecialization(checked.getSpecialization());
+            return;
+        }
+    }
+    throw std::invalid_argument("Doctor ID not found.");
+}
+void HospitalSystem::setDoctorAvailability(int id, bool available) {
+    for (auto& doctor : doctors) {
+        if (doctor.getId() == id) { doctor.setAvailable(available); return; }
+    }
+    throw std::invalid_argument("Doctor ID not found.");
+}
+int HospitalSystem::nextPatientId() const { return nextId(patients); }
+int HospitalSystem::nextDoctorId() const { return nextId(doctors); }
+int HospitalSystem::nextRecordId(int patientId) const {
+    return nextId(getPatient(patientId).getRecords());
+}
+int HospitalSystem::nextAppointmentId() const { return nextId(appointments); }
+int HospitalSystem::nextBillId() const { return nextId(bills); }
 void HospitalSystem::addMedicalRecord(int patientId,
     const MedicalRecord& record) {
     getDoctor(record.getDoctorId());
@@ -201,7 +320,7 @@ bool HospitalSystem::isSlotTaken(int patientId, int doctorId,
     const std::string& slot, int skipId) const {
     for (const auto& item : appointments) {
         if (item.getId() != skipId && !item.isCancelled() &&
-            item.getSlot() == slot &&
+            overlaps(item.getSlot(), slot) &&
             (item.getDoctorId() == doctorId ||
              item.getPatientId() == patientId))
             return true;
@@ -214,6 +333,7 @@ void HospitalSystem::rescheduleAppointment(int id,
         if (item.getId() == id) {
             if (!getDoctor(item.getDoctorId()).isAvailable())
                 throw std::invalid_argument("Doctor unavailable.");
+            Appointment checked(id, item.getPatientId(), item.getDoctorId(), newSlot);
             if (isSlotTaken(item.getPatientId(), item.getDoctorId(),
                             newSlot, id))
                 throw std::invalid_argument("Doctor or patient already booked.");
