@@ -3,6 +3,7 @@
 #include <exception>
 #include <iostream>
 #include <stdexcept>
+#include <sstream>
 
 namespace {
 std::string readLine(const std::string& prompt) {
@@ -17,9 +18,10 @@ std::string readLine(const std::string& prompt) {
 int readId(const std::string& prompt) {
     while (true) {
         std::string text = readLine(prompt);
-        bool digits = !text.empty() && text.length() <= 9 &&
-            text.find_first_not_of("0123456789") == std::string::npos;
-        if (digits && std::stoi(text) > 0) return std::stoi(text);
+        std::istringstream input(text);
+        int id;
+        char extra;
+        if (input >> id && id > 0 && !(input >> extra)) return id;
         std::cout << "Enter a positive number.\n";
     }
 }
@@ -51,19 +53,20 @@ void appointmentMenu(HospitalSystem& hospital) {
             std::string choice = readLine("Choice: ");
             if (choice == "0") return;
             if (choice == "1") {
-                int id = readId("Appointment ID: ");
+                int id = hospital.nextAppointmentId();
                 int patientId = readId("Patient ID: ");
                 int doctorId = readId("Doctor ID: ");
-                std::string slot = readLine("Slot (YYYY-MM-DD HH:MM): ");
-                hospital.bookAppointment(
-                    Appointment(id, patientId, doctorId, slot));
-                std::cout << "Appointment booked.\n";
+                std::string slot = readLine("Slot (YYYY-MM-DD HH:MM, 30 minutes): ");
+                if (!isFutureSlot(slot)) throw std::invalid_argument("Choose a future slot.");
+                hospital.bookAppointment(Appointment(id, patientId, doctorId, slot));
+                std::cout << "Appointment booked. ID: " << id << '\n';
             } else if (choice == "2") {
                 hospital.cancelAppointment(readId("Appointment ID: "));
                 std::cout << "Appointment cancelled.\n";
             } else if (choice == "3") {
                 int id = readId("Appointment ID: ");
                 std::string slot = readLine("New slot (YYYY-MM-DD HH:MM): ");
+                if (!isFutureSlot(slot)) throw std::invalid_argument("Choose a future slot.");
                 hospital.rescheduleAppointment(id, slot);
                 std::cout << "Appointment rescheduled.\n";
             } else if (choice == "4") {
@@ -78,6 +81,7 @@ void appointmentMenu(HospitalSystem& hospital) {
                 std::cout << "Invalid choice.\n";
             }
         } catch (const std::exception& error) {
+            if (!std::cin) return;
             std::cout << "Error: " << error.what() << '\n';
         }
     }
