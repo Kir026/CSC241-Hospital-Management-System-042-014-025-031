@@ -64,14 +64,15 @@ Normal mode loads `hms_data.txt` at startup and saves on menu option **7** or ex
 make test CXXFLAGS="-std=c++17 -Wall -Wextra -Werror -pedantic"
 ```
 
-Runs the original Level 2 regression tests, Level 3 tests, and a Python 3 script that drives the same executable through its menus. Keep C++ assertions enabled. On Windows without Make, compile the two test programs (each has its own main) and run the CLI test from PowerShell:
+Runs the original Level 2 regression tests, Level 3 tests, and a C++ end-to-end test that drives the same executable through its menus. Keep C++ assertions enabled. On Windows without Make, compile each test program and run them from PowerShell:
 
 ```powershell
 g++ -std=c++17 -Wall -Wextra -pedantic -Iinclude src/HMS.cpp tests/test_hms.cpp -o test_hms.exe
 g++ -std=c++17 -Wall -Wextra -pedantic -Iinclude src/HMS.cpp src/Storage.cpp tests/test_level3.cpp -o test_level3.exe
+g++ -std=c++17 -Wall -Wextra -pedantic tests/test_cli.cpp -o test_cli.exe
 .\test_hms.exe
 .\test_level3.exe
-py -3 tests/test_cli.py hms.exe
+.\test_cli.exe hms.exe
 ```
 
-Tests use fictional records. C++ tests create a temporary named test output in their current directory; the Python test uses an isolated temporary directory. Run them somewhere that does not already contain `test_summary.txt` or `level3_roundtrip_test.txt`.
+Tests use fictional records. C++ tests create temporary named outputs; run them somewhere that does not already contain `test_summary.txt` or `level3_roundtrip_test.txt`. The end-to-end C++ test uses an isolated temporary directory.

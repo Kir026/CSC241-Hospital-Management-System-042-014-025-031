@@ -24,9 +24,11 @@ build/menu_demo: tests/menu_demo.cpp src/HMS.cpp src/AppointmentMenu.cpp include
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(filter %.cpp,$^) -o $@
 
 
-test: build/hms build/test_hms build/test_level3
-	cd build && ./test_hms && ./test_level3
-	python3 tests/test_cli.py build/hms
+build/test_cli: tests/test_cli.cpp | build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< -o $@
+
+test: build/hms build/test_hms build/test_level3 build/test_cli
+	cd build && ./test_hms && ./test_level3 && ./test_cli ./hms
 
 clean:
 	rm -rf build
