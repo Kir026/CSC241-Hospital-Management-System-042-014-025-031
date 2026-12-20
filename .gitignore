@@ -1,0 +1,11 @@
+/build/
+/hms
+/hms.exe
+/test_hms
+/test_hms.exe
+/hms_data.txt
+/hms_data.txt.tmp
+/hms_summary.txt
+/hms_demo_summary.txt
+/test_summary.txt
+/level3_roundtrip_test.txt

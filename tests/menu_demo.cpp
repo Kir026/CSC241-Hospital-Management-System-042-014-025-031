@@ -1,5 +1,5 @@
 // Runs the appointment menu with sample data (patient 1, doctor 101).
-#include "AppointmentMenu.hpp"
+#include "../include/AppointmentMenu.hpp"
 
 int main() {
     HospitalSystem hospital;

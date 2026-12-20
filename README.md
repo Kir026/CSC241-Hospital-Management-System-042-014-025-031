@@ -1,70 +1,77 @@
-# Hospital Management System Level 2
+# Hospital Management System | CSC241 Level 3
 
-CSC241 Object Oriented Programming, BEE-3A, Fall 2026
+COMSATS University Islamabad · BEE-3A · Fall 2026
 
-Team: Ali Zia Syed (FA25-BEE-042), Aaryan Hassan (FA25-BEE-014),
-Affan Tariq (FA25-BEE-031), Abdullah Shamim (FA25-BEE-025).
+Team: Ali Zia Syed (FA25-BEE-042), Aaryan Hassan (FA25-BEE-014), Affan Tariq (FA25-BEE-031), Abdullah Shamim (FA25-BEE-025).
 
-This is the partial implementation for Level 2. It runs a scripted console
-demonstration of the class design. Interactive menus and complete record
-loading are planned for Level 3.
+A C++17 console project for managing fictional patients, doctors, appointments, prescriptions, and bills. The final version keeps the original seven classes and integrates the team's appointment menu.
 
-## Build and run
+## Run on Windows (PowerShell + MinGW g++)
 
-From this directory, using a C++17 compiler:
+Open PowerShell in the project folder. Use a recent C++17-capable g++:
 
-```sh
-g++ -std=c++17 -Wall -Wextra -pedantic -Iinclude src/HMS.cpp src/main.cpp -o hms
-./hms
+Install Raylib with MSYS2:
+
+```powershell
+C:\msys64\usr\bin\bash.exe -lc "pacman --noconfirm -S mingw-w64-ucrt-x86_64-raylib"
 ```
 
-For Windows MinGW use `-o hms.exe` and run `hms.exe` (or `./hms.exe` in PowerShell).
-Alternatively add src/HMS.cpp and src/main.cpp to a C++ console project, add
-include to the compiler's include search path, and enable C++17.
+Compile and run the native dashboard:
 
-The program writes hms_summary.txt in the current working directory. This
-human-readable export is overwritten on each run; it is not a reloadable database.
-The demo uses fictional data only.
+```powershell
+C:\msys64\ucrt64\bin\g++.exe -std=c++17 -Wall -Wextra -pedantic -Iinclude -IC:\msys64\ucrt64\include src/main.cpp src/HMS.cpp src/Storage.cpp src/AppointmentMenu.cpp src/RaylibApp.cpp -o hms.exe -LC:\msys64\ucrt64\lib -lraylib -lgdi32 -lwinmm
+.\hms.exe
+```
+
+`hms.exe` loads `hms_data.txt` and opens the Raylib dashboard. Use `.\hms.exe --demo` for fictional in-memory data, or `.\hms.exe --console` for the original terminal interface.
+
+
+## Run on Linux or macOS
+
+```bash
+make
+./build/hms --demo
+./build/hms
+```
+
+Demo mode starts with one fictional patient, doctor, appointment, medical record, and unpaid bill. It never loads or changes the normal save file.
+
+## What the menus do
+
+| Menu | Operations |
+|---|---|
+| Patients | Register, view by ID, update, list, and add a doctor-linked medical record and prescription |
+| Doctors | Register, view by ID, update specialization, list, and change availability |
+| Appointments | Book, view, filter, cancel, and reschedule; overlapping active slots for a doctor or patient are rejected |
+| Billing | Create itemized-by-category bills, record full payment, and review patient bills or dated paid bills |
+| Main | List people via virtual display, export a readable summary, save now, or save and exit |
+
+New IDs are assigned automatically. Medical record IDs are unique **within a patient**. New console bookings must be in the future and last 30 minutes; slots use local machine time, cannot cross midnight, and can be back-to-back. Marking a doctor unavailable prevents new bookings or rescheduling for that doctor; it does not erase existing bookings.
+
+Normal mode loads `hms_data.txt` at startup and saves on menu option **7** or exit. Keep that file in the working directory to carry records across runs. A malformed save is reported without being overwritten. `hms_summary.txt` is a human-readable export, **not** a database. Demo export uses a different filename. Currency is stored as integer paisa; only full payment is modeled. This classroom demo has no accounts, encryption, or multi-user database: **do not enter real patient data**.
+
+## Design and demo
+
+- **Inheritance and abstraction:** abstract `Person` defines the interface shared by `Patient` and `Doctor`.
+- **Polymorphism:** menu option 5 calls `display()` through `const Person&`; C++ chooses the patient or doctor implementation.
+- **Encapsulation:** private data stays behind constructors, setters, and validated operations.
+- **Composition:** `Patient` stores a vector of `MedicalRecord` objects; `HospitalSystem` stores its entity vectors. Other links use IDs instead of pointers.
+- Start with [the demo walkthrough](docs/DEMO.md) and [final report](docs/LEVEL3_REPORT.pdf). See the [people UML](people_records.png) and [services UML](system_services.png). The original Level 1 and Level 2 PDFs remain historical documents. The project brief lists a console alternative subject to instructor approval; this implementation does not claim SFML credit.
 
 ## Tests
 
-```sh
-g++ -std=c++17 -Wall -Wextra -pedantic -Iinclude src/HMS.cpp tests/test_hms.cpp -o test_hms
-./test_hms
+```bash
+make test CXXFLAGS="-std=c++17 -Wall -Wextra -Werror -pedantic"
 ```
 
-Run tests from this project directory, with no folder named missing_folder.
-Keep assertions enabled (do not use -DNDEBUG). Expected result:
-`All Level 2 tests passed.` A test_summary.txt file is created.
+Runs the original Level 2 regression tests, Level 3 tests, and a Python 3 script that drives the same executable through its menus. Keep C++ assertions enabled. On Windows without Make, compile the two test programs (each has its own main) and run the CLI test from PowerShell:
 
-## Design
+```powershell
+g++ -std=c++17 -Wall -Wextra -pedantic -Iinclude src/HMS.cpp tests/test_hms.cpp -o test_hms.exe
+g++ -std=c++17 -Wall -Wextra -pedantic -Iinclude src/HMS.cpp src/Storage.cpp tests/test_level3.cpp -o test_level3.exe
+.\test_hms.exe
+.\test_level3.exe
+py -3 tests/test_cli.py hms.exe
+```
 
-Seven classes: Person (abstract), Patient, Doctor, MedicalRecord, Appointment,
-Bill and HospitalSystem. Patient and Doctor inherit Person; display() is virtual.
-Patient owns its records by value. HospitalSystem owns its entity collections.
-Appointment, Bill and MedicalRecord use IDs for associations.
-
-The .dot files in the root folder are editable Graphviz UML sources, and the
-.png files are the rendered diagrams. The two
-views describe one class model. `+` is public, `-` is private, an empty triangle
-is inheritance, a filled diamond is composition, and plain lines are associations.
-ID accessors are omitted in the second view for space; HMS.hpp has all signatures.
-
-## Current limits and next steps
-
-- All classes and methods listed in `HMS.hpp` are implemented in the prototype.
-- Appointment slots use actual dates and times in the format `YYYY-MM-DD HH:MM`.
-- Appointments can be booked, cancelled, and rescheduled.
-- Doctors and patients cannot have two active appointments at the same time slot.
-- Past dates are currently allowed, and appointment duration overlap checks still need to be added.
-- Add interactive menus for registration, searching, and updating records.
-- Add service descriptions, accurate billing, payment history, and better input validation.
-- Implement structured data saving and loading, error handling, and automatic ID generation.
-- Avoid storing references returned by getters when adding new items to the same vector, as they may become invalid.
-- The virtual destructor in `Person` and standard containers handle memory cleanup.
-- The alternative console application and SFML requirements need to be discussed and approved by the instructor.
-## Team repository
-
-Repository URL: https://github.com/Kir026/CSC241-Hospital-Management-System-042-014-025-031
-
-Each member should commit their own work as development continues.
+Tests use fictional records. C++ tests create a temporary named test output in their current directory; the Python test uses an isolated temporary directory. Run them somewhere that does not already contain `test_summary.txt` or `level3_roundtrip_test.txt`.

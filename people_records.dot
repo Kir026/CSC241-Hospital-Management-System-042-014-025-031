@@ -4,7 +4,7 @@ digraph UML {
   edge [fontname="DejaVu Sans", fontsize=11, color="#303030", arrowsize=1.0, labeldistance=2.5, labelangle=30];
   Person [label="{Person (abstract)|- id : int\l- name : string\l|+ Person(id, name)\l+ virtual ~Person()\l+ getId() : int\l+ getName() : const string&\l+ setName(value) : void\l+ display(out) : void = 0\l}"];
   Patient [label="{Patient|- age : int\l- records : vector\<MedicalRecord\>\l|+ Patient(id, name, age)\l+ setAge(value) : void\l+ addRecord(record) : void\l+ display(out) : void [override]\l+ displayRecords(out) : void\l}"];
-  Doctor [label="{Doctor|- specialization : string\l- available : bool\l|+ Doctor(id, name, specialization)\l+ isAvailable() : bool\l+ setAvailable(value) : void\l+ display(out) : void [override]\l}"];
+  Doctor [label="{Doctor|- specialization : string\l- available : bool\l|+ Doctor(id, name, specialization)\l+ setSpecialization(value) : void\l+ isAvailable() : bool\l+ setAvailable(value) : void\l+ display(out) : void [override]\l}"];
   MedicalRecord [label="{MedicalRecord|- recordId : int\l- doctorId : int\l- diagnosis : string\l- prescription : string\l|+ MedicalRecord(id, doctorId,\l  diagnosis, prescription)\l+ getId() : int\l+ getDoctorId() : int\l+ display(out) : void\l}"];
   Person -> Patient [dir=back, arrowtail=empty];
   Person -> Doctor [dir=back, arrowtail=empty];
