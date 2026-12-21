@@ -1,0 +1,375 @@
+HOSPITAL MANAGEMENT SYSTEM - FILE-BY-FILE EXPLANATION
+====================================================
+
+1. What this program is
+-----------------------
+This is a local Hospital Management System built with C++17, Apache CGI, HTML,
+CSS, text files, and the Gmail API.
+
+It is not a normal desktop application and it is not a database application.
+Apache executes cgi-bin/hospital.exe when the browser requests a CGI URL such as:
+
+  http://localhost/cgi-bin/hospital.exe?action=dashboard
+
+The C++ program reads CGI variables and form data, loads or changes records in
+the data/ folder, and returns generated HTML as the HTTP response.
+
+The browser normally starts at frontend/index.html. That page automatically
+redirects to the dashboard CGI action.
+
+
+2. Main execution flow
+----------------------
+The normal flow is:
+
+1. frontend/index.html loads in the browser.
+2. index.html redirects to /cgi-bin/hospital.exe?action=dashboard.
+3. Apache maps /cgi-bin/ to cgi-bin/hospital.exe.
+4. backend/main.cpp calls runCgi().
+5. Cgi.cpp reads the QUERY_STRING or POST body.
+6. Cgi.cpp selects the requested action.
+7. FileManager.cpp reads and writes the TXT data files.
+8. Cgi.cpp generates an HTML page and prints it to standard output.
+9. Apache sends that HTML back to the browser.
+10. For appointment emails, Cgi.cpp creates EmailManager and calls
+    sendAppointmentConfirmation().
+
+Example:
+
+  Add doctor form -> POST action=add-doctor
+  -> Cgi.cpp validates fields
+  -> FileManager.nextDoctorId()
+  -> FileManager.loadDoctors()
+  -> add a Doctor object
+  -> FileManager.saveDoctors()
+  -> doctors page is generated again
+
+
+3. Backend source files
+-----------------------
+
+backend/main.cpp
+  The executable entry point.
+
+    int main() {
+        return runCgi();
+    }
+
+  It does not contain application logic. It hands control to runCgi(), which
+  is declared in Cgi.hpp and implemented in Cgi.cpp.
+
+backend/Cgi.hpp
+  Declares int runCgi(). This is the small public interface for Cgi.cpp.
+
+backend/Cgi.cpp
+  The main application controller, action handler, validator, and HTML renderer.
+
+  Important helper functions:
+
+  - environment(name): reads CGI variables such as REQUEST_METHOD,
+    QUERY_STRING, and CONTENT_LENGTH.
+  - urlDecode(value): converts browser form encoding such as + and %20.
+  - formData(text): converts key=value&key=value form text into a map.
+  - htmlEscape(value): prevents stored text from being interpreted as HTML.
+  - required(form, key): rejects missing or blank fields.
+  - integerValue(value, label): validates integer input.
+  - moneyCents(value): validates values such as 1500.50 and converts them to
+    integer cents. Money is stored in cents to avoid floating-point rounding.
+  - timestamp(): creates a local YYYY-MM-DD HH:MM:SS timestamp.
+  - moneyText(cents): converts cents to text such as PKR 1500.00.
+  - lower(value) and containsText(): implement case-insensitive search.
+  - layout(title, active, content, message): wraps page content in the sidebar,
+    stylesheet link, header, and success notice.
+
+  Page rendering functions:
+
+  - dashboardPage(): loads all major record types and shows counts, today's
+    appointments, revenue, pending amount, and recent appointments.
+  - doctorsPage(): shows doctor search, add/update forms, and delete controls.
+  - patientsPage(): shows patient search and patient add/update/delete forms.
+  - appointmentsPage(): shows appointment search, booking, status changes,
+    rescheduling, cancellation, and email retry controls.
+  - billingPage(): shows bill search, bill generation, totals, payment status,
+    and mark-paid controls.
+
+  runCgi():
+
+  1. Finds the data directory from HMS_DATA_DIR or the local data/ folder.
+  2. Creates a FileManager.
+  3. Ensures the TXT files exist.
+  4. Reads GET query parameters and/or POST form fields.
+  5. Uses the action field to decide what to do.
+  6. For mutations, validates input, loads the relevant vector, changes records,
+     and saves the vector back to disk.
+  7. Produces the dashboard or one of the management pages.
+  8. Catches std::exception and prints an HTML error page.
+
+  Supported actions include dashboard, doctors, patients, appointments,
+  billing, gmail-auth, gmail-oauth, add/update/delete-doctor,
+  add/update/delete-patient, appointment booking/cancellation/rescheduling,
+  appointment-status updates, retry-email, add-bill, and pay-bill.
+
+  GET requests are used for navigation and search. POST requests are used for
+  add, update, delete, cancel, reschedule, and payment actions.
+
+backend/Models.hpp
+  Defines plain C++ structures used throughout the program:
+
+  - Doctor: ID, name, email, specialization, phone, fee in cents, availability.
+  - Patient: ID, name, age, gender, email, phone, address.
+  - Appointment: ID, patient ID, doctor ID, date, time, status, timestamp.
+  - Billing: ID, patient ID, appointment ID, consultation/medicine/additional
+    charges, total, payment status, and billing date.
+
+  These are in-memory records. They become TXT rows only when
+  FileManager::save...() is called.
+
+backend/FileManager.hpp
+  Declares the FileManager class.
+
+  Its public functions ensure files exist, load records into vectors, save
+  vectors back to files, and calculate the next highest ID.
+
+  Its private directory and path() members hide where the text files are stored.
+
+backend/FileManager.cpp
+  Implements simple CSV-style text-file persistence.
+
+  The .txt files use one comma-separated record per line, with quoting when text
+  contains commas or quotes.
+
+  csvEscape() and csvRow() implement quoting and parsing.
+  expectFields() detects malformed record widths.
+  parseInt() and parseLong() validate numeric values.
+  highestId() finds the maximum existing ID.
+  replaceFile() writes a .tmp file, removes the old file, and renames the
+  temporary file. This reduces the chance of leaving a partially written file.
+
+  Loading functions convert text rows into C++ structures:
+
+  - loadDoctors()
+  - loadPatients()
+  - loadAppointments()
+  - loadBilling()
+
+  Saving functions convert C++ structures back into lines.
+  nextDoctorId(), nextPatientId(), nextAppointmentId(), and nextBillingId()
+  generate IDs from the highest existing ID plus one.
+
+backend/EmailManager.hpp
+  Declares EmailManager.
+
+  It provides configured(), authorizationUrl(), completeAuthorization(code),
+  sendAppointmentConfirmation(), and logAttempt().
+
+backend/EmailManager.cpp
+  Implements OAuth 2.0 and Gmail API communication using libcurl.
+
+  environmentValue() checks process environment variables first, then searches
+  configuration/.env candidate locations.
+
+  authorizationUrl() requests the gmail.send permission from Google.
+  completeAuthorization() exchanges an authorization code for a refresh token
+  and stores it in configuration/.env.
+  sendAppointmentConfirmation():
+
+  1. Chooses patient.email unless GMAIL_TEST_RECIPIENT is configured.
+  2. Checks that all required Gmail settings exist.
+  3. Exchanges the refresh token for a temporary access token.
+  4. Builds a plain-text MIME email.
+  5. Base64-URL encodes it.
+  6. Posts it to the Gmail messages/send API.
+  7. Appends a success or failure entry to data/email_logs.txt.
+
+  The appointment is saved by Cgi.cpp before email submission. Email failure
+  therefore does not undo the appointment record.
+
+
+4. Frontend files
+-----------------
+
+frontend/index.html
+  Public welcome page.
+
+  It loads the shared CSS, automatically redirects to the dashboard, and
+  provides an Open dashboard link.
+
+frontend/css/style.css
+  Defines all visual styling.
+
+  It styles the sidebar and brand, top header, dashboard cards, management
+  panels, forms, buttons, tables, notice/error panels, welcome page, and
+  responsive layouts at smaller screen widths.
+
+  Cgi.cpp prints CSS class names in generated HTML. style.css styles those
+  server-generated elements.
+
+
+5. Data files
+-------------
+
+data/doctors.txt
+  Format:
+
+    id,name,email,specialization,phone,feeInCents,available
+
+  available is 1 or 0.
+
+data/patients.txt
+  Format:
+
+    id,name,age,gender,email,phone,address
+
+data/appointments.txt
+  Format:
+
+    id,patientId,doctorId,date,time,status,bookingTimestamp
+
+  Status is Confirmed, Completed, or Cancelled.
+
+data/billing.txt
+  Format:
+
+    id,patientId,appointmentId,consultationCents,medicineCents,
+    additionalCents,totalCents,paymentStatus,billingDate
+
+  PaymentStatus is normally Paid or Unpaid.
+
+data/email_logs.txt
+  Appended audit log for email attempts.
+  Entries contain appointment ID, recipient, timestamp, Submitted/Failed status,
+  and an HTTP or configuration response.
+
+
+6. Configuration files
+----------------------
+
+configuration/httpd-hms.conf
+  Apache configuration for this project.
+
+  - Maps /cgi-bin/ to cgi-bin/hospital.exe.
+  - Enables CGI execution for that directory.
+  - Sets HMS_DATA_DIR and HMS_CONFIG_DIR.
+  - Maps /frontend/ to the frontend folder.
+  - Denies direct HTTP access to data/.
+
+configuration/setup-apache.ps1
+  Finds Apache for Windows, disables the default CGI alias if necessary,
+  enables mod_cgid or cgi_module, and includes httpd-hms.conf in Apache.
+  It checks Apache syntax with httpd "-t" before reporting success.
+
+configuration/.env.example
+  Template for Gmail OAuth settings.
+  No real credentials should be placed into source control.
+
+configuration/.env
+  Real Gmail configuration and OAuth refresh token, when configured.
+  It is ignored by Git and must never be committed or shared.
+
+
+7. Build and start files
+------------------------
+
+CMakeLists.txt
+  CMake build definition.
+
+  It requires CMake 3.16 or newer, sets C++17, builds hospital.exe from the
+  four C++ source files, includes backend/, finds libcurl, and links CURL::libcurl.
+
+Makefile
+  Alternative build rule for systems or shells with make.
+
+  make or make all builds cgi-bin/hospital.exe.
+  make clean removes the executable.
+
+  It compiles main.cpp, Cgi.cpp, FileManager.cpp, and EmailManager.cpp with
+  C++17 warnings and links libcurl.
+
+README.md
+  Short installation, build, run, data-location, and Gmail setup documentation.
+
+start-hospital.ps1
+  Windows startup script.
+
+  - expects Apache at C:\Apache24
+  - checks whether the app is reachable
+  - starts Apache if needed
+  - waits briefly for the server
+  - opens the app URL in the default browser
+
+start-hospital.bat
+  Double-click wrapper for start-hospital.ps1.
+
+configure-gmail.ps1
+  Interactive Gmail setup script.
+  It prompts for client ID, client secret, sender address, sender name, and
+  optional test recipient, then writes configuration/.env.
+
+configure-gmail.bat
+  Double-click wrapper for configure-gmail.ps1.
+
+
+8. Compiled and runtime files
+-----------------------------
+
+cgi-bin/hospital.exe
+  The compiled C++ CGI executable. Apache executes this file instead of
+  compiling C++ for every browser request.
+
+cgi-bin/*.dll
+  Windows shared libraries required by hospital.exe, mainly libcurl and the
+  GCC runtime. They are distributed beside the executable so Windows can find
+  them when the CGI process starts.
+
+
+9. Repository helper files
+--------------------------
+
+.gitignore
+  Ignores cgi-bin/hospital.exe, configuration/.env, and data/*.tmp.
+
+.gitattributes
+  Repository Git line-ending attributes. It controls how Git handles text
+  and binary files during check-in/check-out.
+
+
+10. Data relationships
+----------------------
+There is no SQL database or foreign-key system. Relationships are maintained
+by matching integer IDs:
+
+  Appointment.patientId -> Patient.id
+  Appointment.doctorId  -> Doctor.id
+  Billing.patientId     -> Patient.id
+  Billing.appointmentId -> Appointment.id
+
+For example, appointment row 1 with patientId=1 and doctorId=1 refers to
+patient ID 1 and doctor ID 1 in their respective TXT files.
+
+
+11. Error handling
+------------------
+Input validation and file operations throw std::invalid_argument or
+std::runtime_error.
+
+runCgi() catches std::exception and renders an HTML error page with:
+
+- "Request not completed"
+- the error message
+- a link back to the dashboard
+
+Email failure is logged and reported to the user without discarding an already
+saved appointment. File corruption can throw an error in FileManager.cpp.
+
+
+12. Important security and design observations
+----------------------------------------------
+- configuration/.env contains credentials and must remain uncommitted.
+- Apache explicitly denies public access to data/.
+- User text is escaped before it is inserted into HTML.
+- HTML form fields are manually parsed instead of using a framework.
+- Money is stored as integer cents.
+- TXT files are rewritten through a temporary file for saves.
+- Appointment booking rejects the same doctor, date, and time combination.
+- The implementation is suitable for a small local/course project. It is not
+  designed for concurrent multi-user database-scale workloads.

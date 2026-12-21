@@ -12,6 +12,9 @@ struct Doctor {
     std::string phone;
     long long consultationCents = 0;
     bool available = true;
+    std::string workStart = "09:00";
+    std::string workEnd = "17:00";
+    std::string workDays = "Mon,Tue,Wed,Thu,Fri";
 };
 
 struct Patient {

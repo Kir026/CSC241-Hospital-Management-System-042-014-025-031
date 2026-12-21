@@ -126,9 +126,16 @@ std::vector<Doctor> FileManager::loadDoctors() {
     std::vector<Doctor> result;
     for (const std::string& line : readLines(path("doctors.txt"))) {
         auto f = csvRow(line);
-        expectFields(f, 7, "doctors.txt");
-        result.push_back({parseInt(f[0]), f[1], f[2], f[3], f[4],
-                          parseLong(f[5]), f[6] == "1"});
+        if (f.size() == 7) {
+            result.push_back({parseInt(f[0]), f[1], f[2], f[3], f[4],
+                              parseLong(f[5]), f[6] == "1",
+                              "09:00", "17:00", "Mon,Tue,Wed,Thu,Fri"});
+        } else if (f.size() == 10) {
+            result.push_back({parseInt(f[0]), f[1], f[2], f[3], f[4],
+                              parseLong(f[5]), f[6] == "1", f[7], f[8], f[9]});
+        } else {
+            throw std::runtime_error("Corrupted record in doctors.txt");
+        }
     }
     return result;
 }
@@ -180,7 +187,9 @@ void FileManager::saveDoctors(const std::vector<Doctor>& doctors) {
     for (const Doctor& d : doctors)
         out << d.id << ',' << csvEscape(d.name) << ',' << csvEscape(d.email) << ','
             << csvEscape(d.specialization) << ',' << csvEscape(d.phone) << ','
-            << d.consultationCents << ',' << (d.available ? "1" : "0") << '\n';
+            << d.consultationCents << ',' << (d.available ? "1" : "0") << ','
+            << csvEscape(d.workStart) << ',' << csvEscape(d.workEnd) << ','
+            << csvEscape(d.workDays) << '\n';
     replaceFile(path("doctors.txt"), out.str());
 }
 

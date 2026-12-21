@@ -50,7 +50,8 @@ std::unordered_map<std::string, std::string> formData(const std::string& text) {
         if (equals != std::string::npos) {
             std::string key = urlDecode(item.substr(0, equals));
             std::string value = urlDecode(item.substr(equals + 1));
-            fields[key] = value;
+            if (fields.find(key) == fields.end()) fields[key] = value;
+            else fields[key] += "," + value;
         }
         if (amp == std::string::npos) break;
         start = amp + 1;
@@ -131,6 +132,55 @@ std::string lower(std::string value) {
 bool containsText(const std::string& value, const std::string& search) {
     if (search.empty()) return true;
     return lower(value).find(lower(search)) != std::string::npos;
+}
+
+int timeMinutes(const std::string& time) {
+    if (time.size() != 5 || time[2] != ':' ||
+        !std::isdigit(static_cast<unsigned char>(time[0])) ||
+        !std::isdigit(static_cast<unsigned char>(time[1])) ||
+        !std::isdigit(static_cast<unsigned char>(time[3])) ||
+        !std::isdigit(static_cast<unsigned char>(time[4])))
+        throw std::invalid_argument("Time must use HH:MM format.");
+    int hour = (time[0] - '0') * 10 + time[1] - '0';
+    int minute = (time[3] - '0') * 10 + time[4] - '0';
+    if (hour > 23 || minute > 59)
+        throw std::invalid_argument("Time must use a valid 24-hour value.");
+    return hour * 60 + minute;
+}
+
+std::string dayName(const std::string& date) {
+    if (date.size() != 10 || date[4] != '-' || date[7] != '-')
+        throw std::invalid_argument("Date must use YYYY-MM-DD format.");
+    int year = std::stoi(date.substr(0, 4));
+    int month = std::stoi(date.substr(5, 2));
+    int day = std::stoi(date.substr(8, 2));
+    std::tm calendar{};
+    calendar.tm_year = year - 1900;
+    calendar.tm_mon = month - 1;
+    calendar.tm_mday = day;
+    calendar.tm_hour = 12;
+    std::mktime(&calendar);
+    if (calendar.tm_year != year - 1900 || calendar.tm_mon != month - 1 ||
+        calendar.tm_mday != day)
+        throw std::invalid_argument("Date is not valid.");
+    static const char* names[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+    return names[calendar.tm_wday];
+}
+
+void validateDoctorSchedule(const Doctor& doctor, const std::string& date,
+                            const std::string& time) {
+    if (!doctor.available)
+        throw std::invalid_argument("Doctor is currently unavailable.");
+    int start = timeMinutes(doctor.workStart);
+    int end = timeMinutes(doctor.workEnd);
+    if (start >= end)
+        throw std::invalid_argument("Doctor schedule start time must be before end time.");
+    int appointment = timeMinutes(time);
+    if (appointment < start || appointment >= end)
+        throw std::invalid_argument("Appointment time is outside this doctor's working hours.");
+    std::string day = dayName(date);
+    if (("," + doctor.workDays + ",").find("," + day + ",") == std::string::npos)
+        throw std::invalid_argument("This doctor is not scheduled to work on " + day + ".");
 }
 
 std::string layout(const std::string& title, const std::string& active,
@@ -241,6 +291,17 @@ std::string doctorsPage(FileManager& files, const std::string& search,
             << "<label>Phone<input name=\"phone\" required></label>"
             << "<label>Consultation fee (PKR)<input name=\"fee\" value=\"1500.00\" required></label>"
             << "<label>Available<select name=\"available\"><option value=\"1\">Available</option><option value=\"0\">Unavailable</option></select></label>"
+            << "<label>Work start<input name=\"workStart\" type=\"time\" value=\"09:00\" required></label>"
+            << "<label>Work end<input name=\"workEnd\" type=\"time\" value=\"17:00\" required></label>"
+            << "<fieldset><legend>Working days</legend>"
+            << "<label><input type=\"checkbox\" name=\"workDays\" value=\"Mon\" checked> Mon</label>"
+            << "<label><input type=\"checkbox\" name=\"workDays\" value=\"Tue\" checked> Tue</label>"
+            << "<label><input type=\"checkbox\" name=\"workDays\" value=\"Wed\" checked> Wed</label>"
+            << "<label><input type=\"checkbox\" name=\"workDays\" value=\"Thu\" checked> Thu</label>"
+            << "<label><input type=\"checkbox\" name=\"workDays\" value=\"Fri\" checked> Fri</label>"
+            << "<label><input type=\"checkbox\" name=\"workDays\" value=\"Sat\"> Sat</label>"
+            << "<label><input type=\"checkbox\" name=\"workDays\" value=\"Sun\"> Sun</label>"
+            << "</fieldset>"
             << "<button class=\"button primary\" type=\"submit\">Add doctor</button></form>"
             << "<form class=\"panel form-grid\" method=\"post\" action=\"/cgi-bin/hospital.exe\">"
             << "<input type=\"hidden\" name=\"action\" value=\"update-doctor\"><h3>Update doctor</h3>"
@@ -251,8 +312,19 @@ std::string doctorsPage(FileManager& files, const std::string& search,
             << "<label>Phone<input name=\"phone\" required></label>"
             << "<label>Consultation fee (PKR)<input name=\"fee\" required></label>"
             << "<label>Available<select name=\"available\"><option value=\"1\">Available</option><option value=\"0\">Unavailable</option></select></label>"
+            << "<label>Work start<input name=\"workStart\" type=\"time\" value=\"09:00\" required></label>"
+            << "<label>Work end<input name=\"workEnd\" type=\"time\" value=\"17:00\" required></label>"
+            << "<fieldset><legend>Working days</legend>"
+            << "<label><input type=\"checkbox\" name=\"workDays\" value=\"Mon\"> Mon</label>"
+            << "<label><input type=\"checkbox\" name=\"workDays\" value=\"Tue\"> Tue</label>"
+            << "<label><input type=\"checkbox\" name=\"workDays\" value=\"Wed\"> Wed</label>"
+            << "<label><input type=\"checkbox\" name=\"workDays\" value=\"Thu\"> Thu</label>"
+            << "<label><input type=\"checkbox\" name=\"workDays\" value=\"Fri\"> Fri</label>"
+            << "<label><input type=\"checkbox\" name=\"workDays\" value=\"Sat\"> Sat</label>"
+            << "<label><input type=\"checkbox\" name=\"workDays\" value=\"Sun\"> Sun</label>"
+            << "</fieldset>"
             << "<button class=\"button\" type=\"submit\">Update doctor</button></form>"
-            << "<section class=\"panel table-wrap\"><h3>Doctor records</h3><table><thead><tr><th>ID</th><th>Name</th><th>Specialization</th><th>Email</th><th>Fee</th><th>State</th><th>Actions</th></tr></thead><tbody>";
+            << "<section class=\"panel table-wrap\"><h3>Doctor records</h3><table><thead><tr><th>ID</th><th>Name</th><th>Specialization</th><th>Email</th><th>Fee</th><th>State</th><th>Schedule</th><th>Actions</th></tr></thead><tbody>";
     for (const Doctor& doctor : doctors) {
         if (!containsText(std::to_string(doctor.id), search) &&
             !containsText(doctor.name, search)) continue;
@@ -260,6 +332,8 @@ std::string doctorsPage(FileManager& files, const std::string& search,
                 << "</td><td>" << htmlEscape(doctor.specialization) << "</td><td>"
                 << htmlEscape(doctor.email) << "</td><td>" << moneyText(doctor.consultationCents)
                 << "</td><td>" << (doctor.available ? "Available" : "Unavailable")
+                << "</td><td>" << htmlEscape(doctor.workStart) << " - " << htmlEscape(doctor.workEnd)
+                << "<br>" << htmlEscape(doctor.workDays)
                 << "</td><td><form class=\"inline\" method=\"post\" action=\"/cgi-bin/hospital.exe\">"
                 << "<input type=\"hidden\" name=\"action\" value=\"delete-doctor\">"
                 << "<input type=\"hidden\" name=\"id\" value=\"" << doctor.id << "\">"
@@ -331,13 +405,16 @@ std::string appointmentsPage(FileManager& files, const std::string& search,
     for (const Patient& patient : patients)
         content << "<option value=\"" << patient.id << "\">" << patient.id << " - "
                 << htmlEscape(patient.name) << "</option>";
-    content << "</select></label><label>Doctor<select name=\"doctorId\" required>";
+    content << "</select></label><label>Doctor<select id=\"appointmentDoctor\" name=\"doctorId\" required>";
     for (const Doctor& doctor : doctors)
         if (doctor.available)
             content << "<option value=\"" << doctor.id << "\">" << doctor.id << " - "
-                    << htmlEscape(doctor.name) << "</option>";
-    content << "</select></label><label>Date<input name=\"date\" type=\"date\" required></label>"
-            << "<label>Time<input name=\"time\" type=\"time\" required></label>"
+                    << htmlEscape(doctor.name) << " (" << htmlEscape(doctor.workStart)
+                    << "-" << htmlEscape(doctor.workEnd) << ", "
+                    << htmlEscape(doctor.workDays) << ")</option>";
+    content << "</select></label><label>Date<input id=\"appointmentDate\" name=\"date\" type=\"date\" required></label>"
+            << "<label>Time<select id=\"appointmentTime\" name=\"time\" required disabled>"
+            << "<option value=\"\">Select a doctor and date</option></select></label>"
             << "<button class=\"button primary\" type=\"submit\">Book appointment</button></form>"
             << "<section class=\"panel table-wrap\"><h3>Appointments</h3><table><thead><tr><th>ID</th><th>Patient</th><th>Doctor</th><th>Date</th><th>Time</th><th>Status</th><th>Actions</th></tr></thead><tbody>";
     for (const Appointment& appointment : appointments) {
@@ -363,8 +440,10 @@ std::string appointmentsPage(FileManager& files, const std::string& search,
                 << "<form class=\"inline\" method=\"post\" action=\"/cgi-bin/hospital.exe\">"
                 << "<input type=\"hidden\" name=\"action\" value=\"reschedule-appointment\">"
                 << "<input type=\"hidden\" name=\"id\" value=\"" << appointment.id << "\">"
-                << "<input name=\"date\" type=\"date\" aria-label=\"Reschedule date\" required>"
-                << "<input name=\"time\" type=\"time\" aria-label=\"Reschedule time\" required>"
+                << "<input type=\"hidden\" name=\"doctorId\" value=\"" << appointment.doctorId << "\">"
+                << "<input class=\"rescheduleDate\" name=\"date\" type=\"date\" aria-label=\"Reschedule date\" required>"
+                << "<select class=\"rescheduleTime\" name=\"time\" aria-label=\"Reschedule time\" required disabled>"
+                << "<option value=\"\">Select date</option></select>"
                 << "<button class=\"button\" type=\"submit\">Reschedule</button></form>"
                 << "<form class=\"inline\" method=\"post\" action=\"/cgi-bin/hospital.exe\">"
                 << "<input type=\"hidden\" name=\"action\" value=\"update-appointment-status\">"
@@ -373,7 +452,75 @@ std::string appointmentsPage(FileManager& files, const std::string& search,
                 << "<button class=\"button\" type=\"submit\">Status</button></form>";
         content << "</td></tr>";
     }
-    content << "</tbody></table></section></div>" << pageEnd();
+    content << "</tbody></table></section></div>"
+            << "<script>"
+            << "const doctorSchedules={";
+    bool firstDoctor = true;
+    for (const Doctor& doctor : doctors) {
+        if (!doctor.available) continue;
+        if (!firstDoctor) content << ",";
+        firstDoctor = false;
+        content << "\"" << doctor.id << "\":{"
+                << "start:\""<< htmlEscape(doctor.workStart) << "\","
+                << "end:\""<< htmlEscape(doctor.workEnd) << "\","
+                << "days:[";
+        std::stringstream days(doctor.workDays);
+        std::string day;
+        bool firstDay = true;
+        while (std::getline(days, day, ',')) {
+            if (!firstDay) content << ",";
+            firstDay = false;
+            content << "\"" << htmlEscape(day) << "\"";
+        }
+        content << "],booked:[";
+        bool firstBooked = true;
+        for (const Appointment& appointment : appointments) {
+            if (appointment.doctorId == doctor.id && appointment.status != "Cancelled") {
+                if (!firstBooked) content << ",";
+                firstBooked = false;
+                content << "\"" << htmlEscape(appointment.date) << "T" << htmlEscape(appointment.time) << "\"";
+            }
+        }
+        content << "]}";
+    }
+    content << "};"
+            << "function timeMinutes(value){const parts=value.split(':');return Number(parts[0])*60+Number(parts[1]);}"
+            << "function formatTime(minutes){const h=String(Math.floor(minutes/60)).padStart(2,'0');"
+            << "const m=String(minutes%60).padStart(2,'0');return h+':'+m;}"
+            << "function dayName(dateValue){if(!dateValue)return '';"
+            << "const d=new Date(dateValue+'T12:00:00');return ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getDay()];}"
+            << "function updateTimeOptions(doctorId,dateValue,timeSelect){"
+            << "timeSelect.innerHTML='<option value=\"\">Select a time</option>';timeSelect.disabled=true;"
+            << "const schedule=doctorSchedules[String(doctorId)];"
+            << "if(!schedule||!dateValue)return;"
+            << "const day=dayName(dateValue);if(!schedule.days.includes(day))"
+            << "{timeSelect.innerHTML='<option value=\"\">Doctor is not available this day</option>';return;}"
+            << "const start=timeMinutes(schedule.start),end=timeMinutes(schedule.end);"
+            << "for(let minutes=start;minutes<end;minutes+=30){"
+            << "const time=formatTime(minutes),key=dateValue+'T'+time;"
+            << "if(schedule.booked.includes(key))continue;"
+            << "const option=document.createElement('option');option.value=time;option.textContent=time;"
+            << "timeSelect.appendChild(option);timeSelect.disabled=false;"
+            << "}"
+            << "if(timeSelect.disabled)timeSelect.innerHTML='<option value=\"\">No available times</option>';"
+            << "}"
+            << "const bookingDoctor=document.getElementById('appointmentDoctor');"
+            << "const bookingDate=document.getElementById('appointmentDate');"
+            << "const bookingTime=document.getElementById('appointmentTime');"
+            << "const today=new Date();const localToday=today.getFullYear()+'-'+"
+            << "String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0');"
+            << "bookingDate.min=localToday;"
+            << "function updateBooking(){updateTimeOptions(bookingDoctor.value,bookingDate.value,bookingTime);}"
+            << "bookingDoctor.addEventListener('change',updateBooking);"
+            << "bookingDate.addEventListener('change',updateBooking);"
+            << "for(const form of document.querySelectorAll('.rescheduleDate')){"
+            << "const dateInput=form;const rescheduleForm=dateInput.closest('form');"
+            << "const doctorId=rescheduleForm.querySelector('[name=\"doctorId\"]').value;"
+            << "const timeSelect=rescheduleForm.querySelector('.rescheduleTime');"
+            << "dateInput.min=localToday;"
+            << "dateInput.addEventListener('change',()=>updateTimeOptions(doctorId,dateInput.value,timeSelect));"
+            << "}"
+            << "</script>" << pageEnd();
     return layout("Appointments", "appointments", content.str(), message);
 }
 
@@ -476,6 +623,11 @@ int runCgi() {
             doctor.phone = required(form, "phone");
             doctor.consultationCents = moneyCents(required(form, "fee"));
             doctor.available = form["available"] != "0";
+            doctor.workStart = required(form, "workStart");
+            doctor.workEnd = required(form, "workEnd");
+            doctor.workDays = required(form, "workDays");
+            if (timeMinutes(doctor.workStart) >= timeMinutes(doctor.workEnd))
+                throw std::invalid_argument("Work start time must be before work end time.");
             auto records = files.loadDoctors();
             records.push_back(doctor);
             files.saveDoctors(records);
@@ -493,6 +645,11 @@ int runCgi() {
                     doctor.phone = required(form, "phone");
                     doctor.consultationCents = moneyCents(required(form, "fee"));
                     doctor.available = form["available"] != "0";
+                    doctor.workStart = required(form, "workStart");
+                    doctor.workEnd = required(form, "workEnd");
+                    doctor.workDays = required(form, "workDays");
+                    if (timeMinutes(doctor.workStart) >= timeMinutes(doctor.workEnd))
+                        throw std::invalid_argument("Work start time must be before work end time.");
                     found = true;
                 }
             if (!found) throw std::invalid_argument("Doctor ID was not found.");
@@ -572,6 +729,10 @@ int runCgi() {
                 [=](const Doctor& d) { return d.id == appointment.doctorId && d.available; });
             if (!patientExists) throw std::invalid_argument("Patient ID was not found.");
             if (!doctorExists) throw std::invalid_argument("Doctor ID was not found or is unavailable.");
+            const Doctor* scheduledDoctor = nullptr;
+            for (const Doctor& doctor : doctors)
+                if (doctor.id == appointment.doctorId) scheduledDoctor = &doctor;
+            validateDoctorSchedule(*scheduledDoctor, appointment.date, appointment.time);
             for (const Appointment& existing : appointments) {
                 if (existing.status != "Cancelled" &&
                     existing.doctorId == appointment.doctorId &&
@@ -611,11 +772,18 @@ int runCgi() {
             std::string date = required(form, "date");
             std::string time = required(form, "time");
             auto appointments = files.loadAppointments();
+            auto doctors = files.loadDoctors();
             bool found = false;
             for (Appointment& appointment : appointments)
                 if (appointment.id == id) {
                     if (appointment.status == "Cancelled")
                         throw std::invalid_argument("Cannot reschedule a cancelled appointment.");
+                    const Doctor* scheduledDoctor = nullptr;
+                    for (const Doctor& doctor : doctors)
+                        if (doctor.id == appointment.doctorId) scheduledDoctor = &doctor;
+                    if (!scheduledDoctor)
+                        throw std::invalid_argument("Doctor ID was not found.");
+                    validateDoctorSchedule(*scheduledDoctor, date, time);
                     for (const Appointment& existing : appointments)
                         if (existing.id != id && existing.status != "Cancelled" &&
                             existing.doctorId == appointment.doctorId &&
